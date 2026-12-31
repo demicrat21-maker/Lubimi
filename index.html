@@ -10,7 +10,8 @@
 <style>
 :root{color-scheme:dark;--bg:#000;--red:#ff1f4b;--dim:#8d1830;--green:#35ff7a;--text:#ffd9e0}
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{background:var(--bg);color:var(--text);min-height:100%;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;-webkit-tap-highlight-color:transparent}
+html{background:var(--bg)}
+html,body{color:var(--text);min-height:100%;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;-webkit-tap-highlight-color:transparent}
 body::after{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(transparent 0 3px,rgba(255,31,75,.04) 3px 4px)}
 .screen{display:none;min-height:100vh;min-height:100svh;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:18px;padding:calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));animation:fade .8s both}
 .screen.on{display:flex}
@@ -26,7 +27,7 @@ button{font:inherit;cursor:pointer;border-radius:8px}
 @keyframes pulse{0%,100%{box-shadow:0 0 12px #ff1f4b80}50%{box-shadow:0 0 36px #ff1f4b}}
 button:focus-visible{outline:2px solid var(--green);outline-offset:4px}
 .hint{font-size:12px;color:#a8707c}
-#lock{width:96px;color:var(--red);filter:drop-shadow(0 0 14px var(--red))}
+#lock{width:96px;overflow:visible;margin-top:24px;color:var(--red);filter:drop-shadow(0 0 14px var(--red))}
 #shackle{transform-origin:68px 48px;transition:transform .7s cubic-bezier(.3,1.6,.5,1)}
 .unlocked #shackle{transform:translateY(-9px) rotate(28deg)}
 .bar{width:min(260px,70vw);height:4px;background:#2a0710}
@@ -48,9 +49,14 @@ canvas.beat{animation:beat 1.6s ease-in-out infinite}
 #gallery img{display:block;width:100%;height:auto;max-height:65vh;object-fit:contain;border-radius:4px}
 figcaption{padding:12px 4px 4px;line-height:1.5;font-size:14px}
 #back{background:none;border:1px solid var(--dim);color:var(--text);padding:10px 18px}
+#rain{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;opacity:.55}
+#burst{position:fixed;left:0;top:0;width:100%;height:100%;z-index:5;pointer-events:none}
 </style>
 </head>
 <body>
+
+<canvas id="rain" aria-hidden="true"></canvas>
+<canvas id="burst" aria-hidden="true"></canvas>
 
 <section class="screen on" id="s1">
   <div>
@@ -273,6 +279,11 @@ function bloom() {
     const ang = Math.random() * 6.283, far = W * (.12 + Math.random() * .34);
     return { a, b, mx: a.x + Math.cos(ang) * far, my: a.y + Math.sin(ang) * far, lag: Math.random() * .25 };
   });
+  const main = g, over = $("burst"), o = over.getContext("2d");
+  const d = Math.min(devicePixelRatio || 1, 2), vw = over.clientWidth, vh = over.clientHeight;
+  over.width = vw * d; over.height = vh * d;
+  const box = $("heart").getBoundingClientRect();
+  for (const p of parts) { p.mx = Math.random() * vw - box.left; p.my = Math.random() * vh - box.top; }
   const FILL = 2200, HOLD = 1800, BURST = 1500, JOIN = 2400;
   const start = performance.now() - (calm ? FILL + HOLD + BURST + JOIN : 0);
   const clamp = v => Math.max(0, Math.min(1, v));
@@ -284,6 +295,10 @@ function bloom() {
       for (let i = 0; i < count; i++) put(cells[i]);
     } else if (t < FILL + HOLD + BURST + JOIN) {
       const q = t - FILL - HOLD;
+      const r = $("heart").getBoundingClientRect();
+      o.setTransform(1, 0, 0, 1, 0, 0); o.clearRect(0, 0, over.width, over.height);
+      o.setTransform(d, 0, 0, d, r.left * d, r.top * d);
+      g = o;
       for (const p of parts) {
         const out = 1 - Math.pow(1 - clamp(q / BURST), 3);
         const back = ease(clamp((q - BURST - p.lag * JOIN) / (JOIN * .75)));
@@ -292,7 +307,9 @@ function bloom() {
         const s = back > .5 ? p.b : p.a;
         put({ ch: s.ch, color: s.color, x: x + (p.b.x - x) * back + swirl * (p.lag - .12) * 6, y: y + (p.b.y - y) * back - swirl * .4 });
       }
+      g = main;
     } else {
+      o.setTransform(1, 0, 0, 1, 0, 0); o.clearRect(0, 0, over.width, over.height);
       born = now; live(); return done();
     }
     requestAnimationFrame(frame);
@@ -329,6 +346,38 @@ addEventListener("resize", () => {
 // Ошибка в тексте ask не должна блокировать кнопку
 $("ask").textContent = "";
 start();
+
+// ✨ новогодний кибер-дождь: символы можно менять
+(function () {
+  if (calm) return;
+  const c = $("rain"), x = c.getContext("2d"), SIGNS = "❤❄✦01❤❄*";
+  const COLORS = ["#ff1f4b", "#ff1f4b", "#ff1f4b", "#ff8aa0", "#ffffff", "#ffd36b"];
+  const STEP = 18;
+  let w = 0, h = 0, drops = [], last = 0;
+  function size() {
+    w = c.width = innerWidth; h = c.height = innerHeight;
+    drops = Array.from({ length: Math.ceil(w / STEP) }, () => ({ y: Math.random() * h, v: 6 + Math.random() * 10 }));
+  }
+  size();
+  addEventListener("resize", () => { if (innerWidth !== w) size(); });
+  requestAnimationFrame(function frame(now) {
+    requestAnimationFrame(frame);
+    if (now - last < 70) return;
+    last = now;
+    // хвост постепенно тает
+    x.globalCompositeOperation = "destination-out";
+    x.fillStyle = "rgba(0,0,0,.22)";
+    x.fillRect(0, 0, w, h);
+    x.globalCompositeOperation = "source-over";
+    x.font = "14px monospace";
+    drops.forEach((d, i) => {
+      x.fillStyle = COLORS[Math.random() * COLORS.length | 0];
+      x.fillText(SIGNS[Math.random() * SIGNS.length | 0], i * STEP, d.y);
+      d.y += d.v + 6;
+      if (d.y > h && Math.random() > .9) d.y = -20;
+    });
+  });
+})();
 </script>
 </body>
 </html>
